@@ -1,0 +1,15 @@
+name: turbopump
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - cantera=3.1
+  - numpy
+  - scipy
+  - matplotlib
+  - pip:
+    - CoolProp==7.2.0
+    - pint>=0.24
+    - openpyxl>=3.1
+    - pywin32       # Windows only — needed for setup_macro.py (one-time setup)

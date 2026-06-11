@@ -1,0 +1,99 @@
+import numpy as np
+from scipy.optimize import fsolve
+import cantera as ct
+from pint import UnitRegistry
+
+# Initialize Pint
+ureg = UnitRegistry()
+Q_ = ureg.Quantity
+
+# === Engine Input Parameters ===
+target_thrust = Q_(18000, "newton")
+OF = 2.56
+P0c = Q_(800, "psi").to("pascal")  # Chamber Pressure
+Pa = Q_(101352.9, "pascal")
+cstar_eff = 0.95
+cf_eff = 0.95
+
+Lstar = Q_(35, "inch").to("meter")  # L* (converted to meters)
+e_c = 4  # contraction ratio
+e_e = 16  # expansion ratio
+
+Injector_Pressure = P0c / 0.85
+Regen_Pressure = Injector_Pressure / 0.75
+Tank_Pressure = Q_(50, "psi").to("pascal")
+
+# === Fuel/Oxidizer Setup ===
+fuel_type = "C12H26"  # RP-1 surrogate
+oxidizer = "O2"       # LOX (idealized as gaseous)
+
+# Cantera initialization
+gas = ct.Solution("gri30.yaml")
+fuel_mole_frac = 1 / (1 + OF)
+ox_mole_frac = OF / (1 + OF)
+gas.TPX = 300, P0c.magnitude, {fuel_type: fuel_mole_frac, oxidizer: ox_mole_frac}
+
+# Equilibrium at constant pressure (HP)
+gas.equilibrate("HP")
+
+# Extract properties from Cantera
+T0c = Q_(gas.T, "kelvin")
+gamma = gas.cp_mass / gas.cv_mass
+Cp = Q_(gas.cp_mass, "J/kg/kelvin")
+R = Q_(ct.gas_constant / gas.mean_molecular_weight, "J/kg/kelvin")
+mu = Q_(gas.viscosity, "pascal*second")
+Pr = (gas.cp_mass * gas.viscosity) / gas.thermal_conductivity
+
+# === Rocket Performance Functions ===
+def cstar_func(gamma, R, T0):
+    return np.sqrt(gamma * R.magnitude * T0.magnitude) / (
+        gamma * np.sqrt((2 / (gamma + 1)) ** ((gamma + 1) / (gamma - 1)))
+    ) * ureg("m/s")
+
+cstar = cstar_eff * cstar_func(gamma, R, T0c)
+
+def Ae_Astar(Me):
+    return (
+        (1 / Me)
+        * ((2 / (gamma + 1)) * (1 + (gamma - 1) / 2 * Me**2))
+        ** ((gamma + 1) / (2 * (gamma - 1)))
+        - e_e
+    )
+
+Me = fsolve(Ae_Astar, 3)[0]
+Pe = P0c * (1 + (gamma - 1) / 2 * Me**2) ** (-gamma / (gamma - 1))
+cf = cf_eff * Q_(
+    np.sqrt(
+        ((2 * gamma ** 2) / (gamma - 1))
+        * ((2 / (gamma + 1)) ** ((gamma + 1) / (gamma - 1)))
+        * (1 - (Pe / P0c) ** ((gamma - 1) / gamma))
+    ) + e_e * ((Pe - Pa) / P0c),
+    "",
+)
+
+Nozzle_Cd = 0.94
+A_throat = (1 / Nozzle_Cd) * (target_thrust / (cf * P0c))
+mdot = (P0c * A_throat / cstar).to("kg/s")
+
+# Geometry
+D_throat = Q_(2 * np.sqrt(A_throat / np.pi), "meter")
+A_exit = A_throat * e_e
+D_exit = Q_(2 * np.sqrt(A_exit / np.pi), "meter")
+
+# Mass Flow Rate Splits
+fuel_mdot = mdot / (OF + 1)
+ox_mdot = mdot - fuel_mdot
+
+# === Print Output ===
+print(f"Chamber Temperature (HP): {T0c:.2f}")
+print(f"γ (gamma): {gamma:.4f}")
+print(f"Cp: {Cp:.2f}")
+print(f"R: {R:.2f}")
+print(f"Viscosity (μ): {mu:.3e}")
+print(f"Prandtl Number (Pr): {Pr:.4f}")
+print(f"c*: {cstar:.2f}")
+print(f"Throat Diameter: {D_throat.to('mm'):.2f}")
+print(f"Exit Diameter: {D_exit.to('mm'):.2f}")
+print(f"Total Mass Flow: {mdot:.3f}")
+print(f"Fuel Mass Flow: {fuel_mdot:.3f}")
+print(f"Ox Mass Flow: {ox_mdot:.3f}")

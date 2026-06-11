@@ -1,0 +1,36 @@
+# Generated outputs (written each run)
+blade_*.csv
+blade_*.png
+*_out.xlsx
+*.tmp
+turbopump_run.log
+
+# Excel macro-enabled workbook — regenerated from .xlsx by setup_macro.py
+Turbo_Meanline.xlsm
+
+# Scratch / intermediate Excel files
+Book1.xlsx
+OUTPUT.xlsx
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.ipynb_checkpoints/
+
+# MATLAB autosave
+*.asv
+
+# CAD files (large binary)
+*.ipt
+*.iam
+*.stp
+*.step
+
+# PDFs — large reference documents, store separately or use Git LFS
+*.pdf
+
+# Archive folders
+OldVersions/
+Soviet Turbopump Hnadbook/
